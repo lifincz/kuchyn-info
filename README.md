@@ -9,9 +9,10 @@ Statická stránka pro GitHub Pages, stejný princip jako [kuchyn](https://githu
 | dvířko 1 – `svatek` | den, datum, hodiny, kdo má svátek (a zítra), státní svátek |
 | dvířko 2 – `pocasi` | aktuální počasí, dnešek, další hodiny, 3 dny dopředu |
 | dvířka 3 + 4 – `zpravy` | nejnovější titulky; tečou z 3 do 4, strany se samy střídají |
+| oblast 5 – `napis` | nápis z `config.json` (Betka a Vojta), pod dvířkem 3; do už uložené kalibrace se doplní sám |
 | `kocka` (přerušovaný rámeček) | nic nekreslí – její 4 rohy jsou místa, kde sedí kočka |
 
-Kočka sedí v jednom rohu, dýchá, mrká a vrtí ocasem, a zhruba jednou za minutu přeběhne cvalem do jiného rohu.
+Šedobílá kočka sedí v jednom rohu, dýchá, mrká a vrtí ocasem, a zhruba jednou za minutu přeběhne cvalem do jiného rohu.
 Kreslí se po snímcích (trup, nohy s kolenem, ocas, hlava); fáze nohou se posouvá podle uražené vzdálenosti, takže tlapky neklouzou.
 
 ## Zdroje dat (vše bez klíčů, načítá přímo stránka)
@@ -32,7 +33,8 @@ Poslední data se drží v `localStorage`, takže bez sítě zůstane zobrazený
     "pocet": 12,             // kolik titulků celkem
     "strankaSekund": 20      // jak často se střídají strany zpráv
   },
-  "kocka": { "minMinut": 0.75, "maxMinut": 1.25, "velikost": 170, "rychlost": 860 }  // interval v minutách, velikost v px plochy, max. rychlost px/s
+  "kocka": { "minMinut": 0.75, "maxMinut": 1.25, "velikost": 170, "rychlost": 860 },  // interval v minutách, velikost v px plochy, max. rychlost px/s
+  "napis": "Betka a Vojta"   // text v oblasti s nápisem
 }
 ```
 
