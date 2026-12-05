@@ -61,7 +61,7 @@
 <body>
 <div id="stage">
   <div id="regions"></div>
-  <svg id="cat" viewBox="-120 -150 240 166" xmlns="http://www.w3.org/2000/svg"><g id="catg"></g></svg>
+  <canvas id="cat"></canvas>
   <svg id="overlay" viewBox="0 0 1920 1080" xmlns="http://www.w3.org/2000/svg"></svg>
 </div>
 <div class="measure"><div class="region" id="mbox"><div class="inner" id="minner"></div></div></div>
@@ -449,26 +449,20 @@
   }
 
   // ---------- kočka ----------
-  // Kreslí se po snímcích (requestAnimationFrame): trup, nohy se dvěma články (IK), ocas, hlava.
+  // Kreslí se po snímcích do malého <canvas> (requestAnimationFrame): trup, nohy se dvěma články (IK), ocas, hlava.
   // Běží cvalem; fáze nohou se posouvá podle uražené vzdálenosti, takže tlapky na zemi neklouzou.
+  // Canvas se posouvá přes CSS transform (kompozitor), překresluje se jen plocha kolem kočky.
   var GAIT = { duty: .38, ph: [0, .1, .52, .62], S: 86, lift: 17, bob: 7, flex: 9, pitch: 5 }; // [zadní vzd., zadní bl., přední vzd., přední bl.]
   var LEG1 = 23, LEG2 = 25, ACC_S = .65;
-  var CC = { fur: '#f08c35', dark: '#d9742a', far: '#c9631c', cream: '#fff4e6', pink: '#f7a8a8', eye: '#2b2b1a', stripe: '#c9631c' };
-  var SVGNS = 'http://www.w3.org/2000/svg';
+  var CC = { fur: '#f08c35', dark: '#d9742a', far: '#c9631c', cream: '#fff4e6', pink: '#f7a8a8', eye: '#2b2b1a', stripe: '#c9631c', nose: '#e8798a' };
+  var CAT_BOX = [-120, -150, 240, 166]; // x, y, šířka, výška v jednotkách kočky (bod 0,0 = pod tělem na zemi)
 
-  function sel(tag, attrs, parent) {
-    var e = document.createElementNS(SVGNS, tag);
-    for (var k in attrs) e.setAttribute(k, attrs[k]);
-    parent.appendChild(e);
-    return e;
-  }
   function lerp(a, b, t) { return a + (b - a) * t; }
   function lp(a, b, t) { return [lerp(a[0], b[0], t), lerp(a[1], b[1], t)]; }
   function vadd(a, b) { return [a[0] + b[0], a[1] + b[1]]; }
   function clamp(x, a, b) { return Math.max(a, Math.min(b, x)); }
   function smooth(t) { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }
   function approach(cur, target, rate, dt) { var d = target - cur, s = rate * dt; return Math.abs(d) <= s ? target : cur + (d > 0 ? s : -s); }
-  function f1(n) { return n.toFixed(1); }
   // Dvoučlánková noha: kloub J, chodidlo F, koleno vzad.
   function ik(J, F) {
     var dx = F[0] - J[0], dy = F[1] - J[1], d = Math.hypot(dx, dy), maxd = (LEG1 + LEG2) * 0.999;
@@ -480,37 +474,12 @@
     return [J, k1[0] < k2[0] ? k1 : k2, F];
   }
 
-  var cat = (function () {
-    var r = document.getElementById('catg');
-    function leg(col, w) { return sel('polyline', { fill: 'none', stroke: col, 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, r); }
-    var c = { root: r };
-    c.legF = [leg(CC.far, 11), leg(CC.far, 11)];
-    c.tail = sel('path', { fill: 'none', stroke: CC.dark, 'stroke-width': 10, 'stroke-linecap': 'round' }, r);
-    c.torso = sel('line', { stroke: CC.fur, 'stroke-width': 32, 'stroke-linecap': 'round' }, r);
-    c.stripes = [0, 1, 2].map(function () { return sel('line', { stroke: CC.stripe, 'stroke-width': 4.5, 'stroke-linecap': 'round' }, r); });
-    c.haunch = sel('ellipse', { fill: CC.fur }, r);
-    c.hstripe = sel('path', { fill: 'none', stroke: CC.stripe, 'stroke-width': 4, 'stroke-linecap': 'round' }, r);
-    c.chest = sel('circle', { fill: CC.cream }, r);
-    c.legN = [leg(CC.fur, 12), leg(CC.fur, 12)];
-    c.paws = [0, 1].map(function () { return sel('ellipse', { fill: CC.cream, rx: 6.5, ry: 3.5 }, r); });
-    var h = c.head = sel('g', {}, r);
-    sel('path', { d: 'M-15 -6 L-14 -31 L1 -15 Z', fill: CC.dark }, h);
-    c.ear = sel('g', {}, h);
-    sel('path', { d: 'M0 -15 L13 -33 L17 -6 Z', fill: CC.fur }, c.ear);
-    sel('path', { d: 'M4 -15 L12 -26 L14 -10 Z', fill: CC.pink }, c.ear);
-    sel('circle', { cx: 0, cy: 0, r: 19, fill: CC.fur }, h);
-    sel('path', { d: 'M-8 -17 Q-6 -12 -3 -17 M1 -18 Q3 -13 6 -18', fill: 'none', stroke: CC.stripe, 'stroke-width': 2.5, 'stroke-linecap': 'round' }, h);
-    sel('ellipse', { cx: 11, cy: 7, rx: 11, ry: 7.5, fill: CC.cream }, h);
-    c.eye = sel('ellipse', { cx: 7, cy: -3, rx: 3, ry: 5, fill: CC.eye }, h);
-    sel('path', { d: 'M17 2 L23 2 L20 6 Z', fill: '#e8798a' }, h);
-    sel('path', { d: 'M18 9 L38 6 M18 11 L38 13 M14 10 L-4 8', stroke: '#fff', 'stroke-width': 1.3, 'stroke-linecap': 'round' }, h);
-    // stav
-    c.corner = Math.floor(Math.random() * 4); c.x = 0; c.y = 0;
-    c.facing = 1; c.f = 1; c.sitT = 1; c.tilt = 0;
-    c.phase = 0; c.v = 0; c.s = 0; c.L = 0;
-    c.state = 'idle'; c.nextAt = 0; c.t = 0; c.blink = 3; c.blinkT = 0; c.earT = 0;
-    return c;
-  })();
+  var catCanvas = document.getElementById('cat'), cctx = catCanvas.getContext('2d'), catCanvasK = 0, catDpr = 1;
+  var cat = {
+    corner: Math.floor(Math.random() * 4), x: 0, y: 0,
+    facing: 1, f: 1, sitT: 1, tilt: 0, phase: 0, v: 0, s: 0, L: 0,
+    state: 'idle', nextAt: 0, t: 0, blink: 3, blinkT: 0, earT: 0
+  };
 
   function catCorners() {
     for (var i = 0; i < regions.length; i++) if (regions[i].role === 'kocka') return regions[i].c;
@@ -577,6 +546,19 @@
     if (cat.sitT > .9 && Math.random() < dt / 6) cat.earT = .25;
   }
 
+  // ---- kreslení do canvasu ----
+  function cStroke(pts, col, w) {
+    cctx.beginPath(); cctx.moveTo(pts[0][0], pts[0][1]);
+    for (var i = 1; i < pts.length; i++) cctx.lineTo(pts[i][0], pts[i][1]);
+    cctx.strokeStyle = col; cctx.lineWidth = w; cctx.stroke();
+  }
+  function cEllipse(x, y, rx, ry, col) { cctx.beginPath(); cctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); cctx.fillStyle = col; cctx.fill(); }
+  function cPoly(pts, col) {
+    cctx.beginPath(); cctx.moveTo(pts[0], pts[1]);
+    for (var i = 2; i < pts.length; i += 2) cctx.lineTo(pts[i], pts[i + 1]);
+    cctx.closePath(); cctx.fillStyle = col; cctx.fill();
+  }
+
   function catRender() {
     var g = GAIT, m = 1 - cat.sitT, ms = smooth(m), vmax = config.kocka.rychlost || 860;
     var w = smooth(Math.min(1, cat.v / (vmax * .3))), P = cat.phase * Math.PI * 2, t = cat.t;
@@ -607,35 +589,60 @@
     // hlava
     var head = lp(vadd(sh, [11, -28]), vadd(sh, [26, -21 + Math.sin(2 * P) * 1.2 * w]), ms);
 
-    function pl(e, L) { e.setAttribute('points', L.map(function (p) { return f1(p[0]) + ',' + f1(p[1]); }).join(' ')); }
-    pl(cat.legF[0], legs[0]); pl(cat.legF[1], legs[2]);
-    pl(cat.legN[0], legs[1]); pl(cat.legN[1], legs[3]);
-    [legs[1][2], legs[3][2]].forEach(function (p, j) { cat.paws[j].setAttribute('cx', f1(p[0] + 3)); cat.paws[j].setAttribute('cy', f1(p[1] + 1)); });
-    cat.tail.setAttribute('d', 'M' + tp.map(function (p, j) { return (j === 1 ? 'C' : '') + f1(p[0]) + ' ' + f1(p[1]); }).join(' '));
-    cat.torso.setAttribute('x1', f1(hip[0])); cat.torso.setAttribute('y1', f1(hip[1]));
-    cat.torso.setAttribute('x2', f1(sh[0])); cat.torso.setAttribute('y2', f1(sh[1]));
+    // velikost canvasu podle velikosti kočky a hustoty pixelů
+    var k = catK(), dpr = window.devicePixelRatio || 1;
+    if (k !== catCanvasK || dpr !== catDpr) {
+      catCanvasK = k; catDpr = dpr;
+      catCanvas.width = Math.round(CAT_BOX[2] * k * dpr); catCanvas.height = Math.round(CAT_BOX[3] * k * dpr);
+      catCanvas.style.width = Math.round(CAT_BOX[2] * k) + 'px'; catCanvas.style.height = Math.round(CAT_BOX[3] * k) + 'px';
+    }
+    var c = cctx;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, catCanvas.width, catCanvas.height);
+    c.setTransform(k * dpr, 0, 0, k * dpr, -CAT_BOX[0] * k * dpr, -CAT_BOX[1] * k * dpr);
+    c.scale(cat.f, 1); c.rotate(cat.tilt * m);
+    c.lineCap = 'round'; c.lineJoin = 'round';
+
+    cStroke(legs[0], CC.far, 11); cStroke(legs[2], CC.far, 11);
+    c.beginPath(); c.moveTo(tp[0][0], tp[0][1]); c.bezierCurveTo(tp[1][0], tp[1][1], tp[2][0], tp[2][1], tp[3][0], tp[3][1]);
+    c.strokeStyle = CC.dark; c.lineWidth = 10; c.stroke();
+    cStroke([hip, sh], CC.fur, 32);
     var ux = sh[0] - hip[0], uy = sh[1] - hip[1], ul = Math.hypot(ux, uy); ux /= ul; uy /= ul;
     var nx = uy, ny = -ux; // kolmice nahoru
-    [.3, .5, .7].forEach(function (s, j) {
-      var p = lp(hip, sh, s), e = cat.stripes[j];
-      e.setAttribute('x1', f1(p[0] + nx * 14)); e.setAttribute('y1', f1(p[1] + ny * 14));
-      e.setAttribute('x2', f1(p[0] + nx * 4 - ux * 3)); e.setAttribute('y2', f1(p[1] + ny * 4 - uy * 3));
-    });
+    for (var s = .3; s < .8; s += .2) {
+      var p = lp(hip, sh, s);
+      cStroke([[p[0] + nx * 14, p[1] + ny * 14], [p[0] + nx * 4 - ux * 3, p[1] + ny * 4 - uy * 3]], CC.stripe, 4.5);
+    }
     var hr = lerp(22, 17, ms);
-    cat.haunch.setAttribute('cx', f1(hip[0] + 2)); cat.haunch.setAttribute('cy', f1(hip[1] + lerp(-1, 2, ms)));
-    cat.haunch.setAttribute('rx', f1(hr)); cat.haunch.setAttribute('ry', f1(hr * lerp(.95, .9, ms)));
-    cat.hstripe.setAttribute('d', 'M' + f1(hip[0] - 6) + ' ' + f1(hip[1] - hr * .5) + ' q 8 4 9 12');
-    cat.chest.setAttribute('cx', f1(sh[0] + lerp(9, 10, ms))); cat.chest.setAttribute('cy', f1(sh[1] + lerp(10, 6, ms)));
-    cat.chest.setAttribute('r', f1(lerp(13, 9, ms)));
-    cat.head.setAttribute('transform', 'translate(' + f1(head[0]) + ',' + f1(head[1]) + ') rotate(' + f1(lerp(0, 8, ms)) + ')');
-    cat.eye.setAttribute('ry', cat.blinkT > 0 ? .6 : 5);
-    cat.ear.setAttribute('transform', cat.earT > 0 ? 'rotate(16 12 -12)' : '');
-    cat.root.setAttribute('transform', 'scale(' + cat.f.toFixed(3) + ',1) rotate(' + f1(cat.tilt * m * 57.3) + ')');
-    var k = catK();
-    if (k !== catSvgK) { catSvg.setAttribute('width', Math.round(240 * k)); catSvg.setAttribute('height', Math.round(166 * k)); catSvgK = k; }
-    catSvg.style.transform = 'translate(' + f1(cat.x - 120 * k) + 'px,' + f1(cat.y - 150 * k) + 'px)';
+    cEllipse(hip[0] + 2, hip[1] + lerp(-1, 2, ms), hr, hr * lerp(.95, .9, ms), CC.fur);
+    c.beginPath(); c.moveTo(hip[0] - 6, hip[1] - hr * .5); c.quadraticCurveTo(hip[0] + 2, hip[1] - hr * .5 + 4, hip[0] + 3, hip[1] - hr * .5 + 12);
+    c.strokeStyle = CC.stripe; c.lineWidth = 4; c.stroke();
+    cEllipse(sh[0] + lerp(9, 10, ms), sh[1] + lerp(10, 6, ms), lerp(13, 9, ms), lerp(13, 9, ms), CC.cream);
+    cStroke(legs[1], CC.fur, 12); cStroke(legs[3], CC.fur, 12);
+    cEllipse(legs[1][2][0] + 3, legs[1][2][1] + 1, 6.5, 3.5, CC.cream);
+    cEllipse(legs[3][2][0] + 3, legs[3][2][1] + 1, 6.5, 3.5, CC.cream);
+
+    // hlava (lokálně, dívá se doprava)
+    c.save();
+    c.translate(head[0], head[1]); c.rotate(lerp(0, 8, ms) * Math.PI / 180);
+    cPoly([-15, -6, -14, -31, 1, -15], CC.dark);
+    c.save();
+    if (cat.earT > 0) { c.translate(12, -12); c.rotate(16 * Math.PI / 180); c.translate(-12, 12); }
+    cPoly([0, -15, 13, -33, 17, -6], CC.fur);
+    cPoly([4, -15, 12, -26, 14, -10], CC.pink);
+    c.restore();
+    cEllipse(0, 0, 19, 19, CC.fur);
+    c.beginPath(); c.moveTo(-8, -17); c.quadraticCurveTo(-6, -12, -3, -17); c.moveTo(1, -18); c.quadraticCurveTo(3, -13, 6, -18);
+    c.strokeStyle = CC.stripe; c.lineWidth = 2.5; c.stroke();
+    cEllipse(11, 7, 11, 7.5, CC.cream);
+    cEllipse(7, -3, 3, cat.blinkT > 0 ? .6 : 5, CC.eye);
+    cPoly([17, 2, 23, 2, 20, 6], CC.nose);
+    c.beginPath(); c.moveTo(18, 9); c.lineTo(38, 6); c.moveTo(18, 11); c.lineTo(38, 13); c.moveTo(14, 10); c.lineTo(-4, 8);
+    c.strokeStyle = '#fff'; c.lineWidth = 1.3; c.stroke();
+    c.restore();
+
+    catCanvas.style.transform = 'translate(' + (cat.x + CAT_BOX[0] * k).toFixed(1) + 'px,' + (cat.y + CAT_BOX[1] * k).toFixed(1) + 'px)';
   }
-  var catSvg = document.getElementById('cat'), catSvgK = 0;
 
   // Při běhu se kreslí každý snímek, v klidu (dýchání, mrkání, ocas) stačí ~20 fps.
   var catDirty = true, catLast = 0, catDrawn = 0;
