@@ -1,0 +1,768 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kuchyň – info</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor: none; }
+  body { font-family: Roboto, "Segoe UI", Arial, sans-serif; -webkit-user-select: none; user-select: none; }
+  /* Virtuální plocha 1920x1080, škáluje se na velikost okna. Kalibrace se ukládá v těchto souřadnicích. */
+  #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; background: #000; overflow: hidden; }
+  .region { position: absolute; left: 0; top: 0; transform-origin: 0 0; background: #f6f1e7; color: #151515; overflow: hidden; box-sizing: border-box; }
+  .region.ghost { background: transparent; color: #fff; }
+  .inner, .measure .inner { position: absolute; left: 0; top: 0; right: 0; bottom: 0; padding: 26px 28px 58px; box-sizing: border-box; overflow: hidden; line-height: 1.22; font-weight: 500; }
+  h1 { font-size: 1.45em; line-height: 1.08; margin: 0 0 .25em; font-weight: 800; overflow-wrap: anywhere; }
+  h2 { font-size: 1.05em; margin: 0 0 .35em; text-transform: uppercase; letter-spacing: .06em; color: #8a3b12; font-weight: 800; }
+  .sub { font-size: .8em; color: #555; margin: 0 0 .5em; }
+  .msg { font-size: 1.1em; color: #8a3b12; }
+  .pg { position: absolute; right: 22px; bottom: 12px; font-size: 26px; font-weight: 800; color: #8a3b12; }
+  .measure { position: absolute; left: -99999px; top: 0; visibility: hidden; }
+
+  /* svátek + hodiny */
+  .den { font-size: 1.1em; font-weight: 800; text-transform: capitalize; }
+  .datum { font-size: .95em; color: #555; margin-bottom: .2em; }
+  .hod { font-size: 3.2em; font-weight: 800; line-height: 1; margin: .05em 0 .3em; letter-spacing: -.02em; }
+  .jmeno { font-size: 1.9em; font-weight: 800; line-height: 1.05; margin: 0 0 .2em; overflow-wrap: anywhere; }
+  .stat { display: inline-block; background: #8a3b12; color: #fff; padding: .1em .45em; border-radius: .3em; font-weight: 700; margin: .1em 0 .4em; }
+
+  /* počasí */
+  .wnow { display: flex; align-items: center; gap: .25em; line-height: 1; margin: .1em 0 .15em; }
+  .wnow .wi { font-size: 2.6em; }
+  .wnow .wt { font-size: 3.2em; font-weight: 800; letter-spacing: -.03em; }
+  .wd { font-weight: 700; margin-bottom: .25em; }
+  .wx { font-size: .8em; color: #444; margin-bottom: .55em; }
+  .hours { display: grid; grid-template-columns: repeat(4, 1fr); text-align: center; gap: .1em; margin: 0 0 .55em; padding: .25em 0; border-top: 2px solid #e2d9c8; border-bottom: 2px solid #e2d9c8; }
+  .hours .h { font-size: .75em; color: #555; }
+  .hours .i { font-size: 1.25em; line-height: 1.2; }
+  .hours .t { font-weight: 800; }
+  .hours .p { font-size: .65em; color: #2a5d9f; }
+  .day { display: grid; grid-template-columns: 2.6em 1.6em 1fr; align-items: center; padding: .1em 0; }
+  .day b { font-weight: 800; }
+  .day .mm { text-align: right; } .day .mm span { color: #666; }
+
+  /* zprávy */
+  .news { font-size: .82em; padding: .18em 0 .3em; border-bottom: 2px solid #e2d9c8; overflow-wrap: anywhere; }
+  .news .nt { font-size: .7em; font-weight: 800; color: #8a3b12; margin-right: .35em; }
+
+  /* kočka */
+  #cat { position: absolute; left: 0; top: 0; width: 220px; height: 180px; transform-origin: 0 0; pointer-events: none; z-index: 5; will-change: transform; }
+  #cat .flip { position: absolute; inset: 0; transform-origin: 50% 50%; }
+  #cat.left .flip { transform: scaleX(-1); }
+  #cat svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  #cat .run { display: none; }
+  #cat.running .run { display: block; }
+  #cat.running .sit { display: none; }
+  .sit .tail { transform-origin: 70px 172px; animation: swish 4.5s ease-in-out infinite; }
+  .sit .eye { transform-box: fill-box; transform-origin: 50% 50%; animation: blink 5.3s infinite; }
+  .sit .earR { transform-origin: 126px 44px; animation: twitch 9s infinite; }
+  .run .body { animation: bob .34s ease-in-out infinite; }
+  .run .leg { transform-box: fill-box; transform-origin: 50% 8%; animation: gait .34s ease-in-out infinite alternate; }
+  .run .leg.b { animation-delay: -.17s; }
+  .run .tail { transform-origin: 46px 92px; animation: rtail .34s ease-in-out infinite alternate; }
+  @keyframes swish { 0%,100% { transform: rotate(0deg); } 50% { transform: rotate(-9deg); } }
+  @keyframes blink { 0%, 93%, 100% { transform: scaleY(1); } 95%, 97% { transform: scaleY(.1); } }
+  @keyframes twitch { 0%, 88%, 92%, 100% { transform: rotate(0); } 90% { transform: rotate(14deg); } }
+  @keyframes bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+  @keyframes gait { from { transform: rotate(38deg); } to { transform: rotate(-38deg); } }
+  @keyframes rtail { from { transform: rotate(-8deg); } to { transform: rotate(10deg); } }
+
+  /* kalibrace */
+  #overlay { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none; display: none; z-index: 10; }
+  body.calib #overlay { display: block; }
+  .help { position: absolute; left: 6%; right: 6%; top: 50%; transform: translateY(-50%); background: rgba(20,20,20,.88); color: #fff; padding: 18px 22px; border-radius: 14px; font-size: 28px; line-height: 1.3; z-index: 11; }
+  .help b { color: #ffd60a; }
+  .help .tb { margin: .2em 0; padding: .15em .4em; border-radius: .3em; }
+  .help .tb.sel { background: #ffd60a; color: #000; font-weight: 800; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="regions"></div>
+  <div id="cat">
+    <div class="flip">
+      <!-- sedící kočka, dívá se doprava; nohy na spodní hraně (y=178) -->
+      <svg class="sit" viewBox="0 0 220 180" xmlns="http://www.w3.org/2000/svg">
+        <g class="tail"><path d="M78 172 C 40 176, 22 160, 30 132 C 34 118, 46 116, 44 128" fill="none" stroke="#e07b2a" stroke-width="13" stroke-linecap="round"/></g>
+        <path d="M70 178 C 52 178, 56 112, 92 92 C 118 80, 140 104, 140 140 C 140 166, 132 178, 118 178 Z" fill="#f08c35"/>
+        <path d="M84 122 C 90 112, 100 108, 106 112 M78 140 C 86 130, 96 126, 104 130 M76 158 C 84 150, 94 146, 100 150" fill="none" stroke="#c9631c" stroke-width="5" stroke-linecap="round"/>
+        <path d="M120 104 C 136 112, 140 140, 132 162 L 114 162 C 112 136, 110 118, 120 104 Z" fill="#fff4e6"/>
+        <rect x="112" y="128" width="13" height="50" rx="6" fill="#f08c35"/>
+        <rect x="126" y="128" width="13" height="50" rx="6" fill="#e07b2a"/>
+        <ellipse cx="118" cy="176" rx="9" ry="4" fill="#fff4e6"/><ellipse cx="133" cy="176" rx="9" ry="4" fill="#fff4e6"/>
+        <path d="M100 52 L 104 18 L 122 42 Z" fill="#f08c35"/><path d="M104 46 L 106 28 L 116 42 Z" fill="#f7a8a8"/>
+        <g class="earR"><path d="M126 42 L 146 16 L 150 50 Z" fill="#e07b2a"/><path d="M131 42 L 144 26 L 146 46 Z" fill="#f7a8a8"/></g>
+        <circle cx="126" cy="66" r="30" fill="#f08c35"/>
+        <path d="M108 44 C 112 50, 116 50, 118 44 M124 40 C 126 46, 130 46, 132 40" fill="none" stroke="#c9631c" stroke-width="4" stroke-linecap="round"/>
+        <ellipse cx="134" cy="80" rx="17" ry="12" fill="#fff4e6"/>
+        <ellipse class="eye" cx="118" cy="64" rx="4.5" ry="7" fill="#2b2b1a"/>
+        <ellipse class="eye" cx="140" cy="64" rx="4.5" ry="7" fill="#2b2b1a"/>
+        <path d="M129 74 L 139 74 L 134 80 Z" fill="#e8798a"/>
+        <path d="M134 80 C 133 86, 128 87, 126 84 M134 80 C 135 86, 140 87, 142 84" fill="none" stroke="#7a4a2a" stroke-width="2" stroke-linecap="round"/>
+        <path d="M146 78 L 170 72 M146 82 L 171 83 M122 78 L 98 72 M122 82 L 97 83" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>
+      </svg>
+      <!-- běžící kočka, běží doprava -->
+      <svg class="run" viewBox="0 0 220 180" xmlns="http://www.w3.org/2000/svg">
+        <g class="body">
+          <g class="tail"><path d="M50 96 C 30 88, 16 70, 6 66" fill="none" stroke="#e07b2a" stroke-width="12" stroke-linecap="round"/></g>
+          <rect class="leg b" x="56" y="110" width="14" height="58" rx="7" fill="#c9631c"/>
+          <rect class="leg b" x="146" y="110" width="14" height="58" rx="7" fill="#c9631c"/>
+          <ellipse cx="108" cy="108" rx="64" ry="27" fill="#f08c35"/>
+          <path d="M80 86 C 84 98, 84 110, 80 122 M100 82 C 104 96, 104 112, 100 128 M120 84 C 124 96, 124 110, 120 124" fill="none" stroke="#c9631c" stroke-width="5" stroke-linecap="round"/>
+          <path d="M120 124 C 140 132, 160 128, 168 114 L 150 112 Z" fill="#fff4e6"/>
+          <rect class="leg" x="66" y="112" width="14" height="58" rx="7" fill="#f08c35"/>
+          <rect class="leg" x="156" y="112" width="14" height="58" rx="7" fill="#f08c35"/>
+          <path d="M162 70 L 164 42 L 180 62 Z" fill="#e07b2a"/><path d="M182 62 L 196 40 L 200 70 Z" fill="#f08c35"/>
+          <circle cx="182" cy="84" r="26" fill="#f08c35"/>
+          <ellipse cx="194" cy="96" rx="14" ry="10" fill="#fff4e6"/>
+          <ellipse cx="190" cy="80" rx="4" ry="6" fill="#2b2b1a"/>
+          <path d="M202 90 L 210 90 L 206 95 Z" fill="#e8798a"/>
+          <path d="M200 96 L 222 92 M200 99 L 222 102" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>
+        </g>
+      </svg>
+    </div>
+  </div>
+  <svg id="overlay" viewBox="0 0 1920 1080" xmlns="http://www.w3.org/2000/svg"></svg>
+</div>
+<div class="measure"><div class="region" id="mbox"><div class="inner" id="minner"></div></div></div>
+
+<script>
+(function () {
+  'use strict';
+
+  // ---------- konfigurace ----------
+  var VW = 1920, VH = 1080;
+  var LS_REGIONS = 'info.regions.v1', LS_SETTINGS = 'info.settings.v1', LS_CONFIG = 'info.config.v1',
+      LS_WEATHER = 'info.weather.v1', LS_NEWS = 'info.news.v1', LS_NAMEDAY = 'info.nameday.v1';
+  var DEFAULT_CONFIG = {
+    misto: { nazev: 'Praha', lat: 50.0755, lon: 14.4378 },
+    zpravy: { rss: ['https://www.irozhlas.cz/rss/irozhlas'], pocet: 12, strankaSekund: 20 },
+    kocka: { minMinut: 2, maxMinut: 7, velikost: 170, rychlost: 520 }
+  };
+
+  // Rohy: 1 = levý horní, 2 = pravý horní, 3 = pravý dolní, 4 = levý dolní (souřadnice 1920x1080).
+  // Výchozí oblasti = stejná dvířka jako u promítání receptů.
+  // Role "kocka" nic nekreslí: její 4 rohy jsou místa, kde kočka sedí.
+  var DEFAULT_REGIONS = [
+    { role: 'svatek', c: [[25, 235], [415, 230], [420, 780], [10, 790]] },
+    { role: 'pocasi', c: [[505, 230], [905, 225], [935, 760], [520, 770]] },
+    { role: 'zpravy', c: [[1005, 235], [1390, 230], [1430, 635], [1035, 640]] },
+    { role: 'zpravy', c: [[1495, 230], [1765, 225], [1835, 740], [1550, 745]] },
+    { role: 'kocka',  c: [[40, 30], [1880, 30], [1880, 1050], [40, 1050]] }
+  ];
+  var ROLES = ['zpravy', 'pocasi', 'svatek', 'kocka'];
+  var ROLE_NAMES = { svatek: 'datum, hodiny, svátek', pocasi: 'počasí', zpravy: 'zprávy', kocka: 'rohy pro kočku' };
+
+  // ---------- stav ----------
+  var regions = loadJSON(LS_REGIONS) || clone(DEFAULT_REGIONS);
+  var settings = Object.assign({ fs: 30 }, loadJSON(LS_SETTINGS) || {});
+  var config = mergeConfig(loadJSON(LS_CONFIG));
+  var weather = loadJSON(LS_WEATHER), news = loadJSON(LS_NEWS), nameday = loadJSON(LS_NAMEDAY);
+  var page = 0, totalPages = 1, lastPageFlip = Date.now();
+  var calib = null; // { r, c, tb, confirmReset, addRole }
+  var layout = [];
+
+  var stage = document.getElementById('stage');
+  var regionsEl = document.getElementById('regions');
+  var overlay = document.getElementById('overlay');
+  var catEl = document.getElementById('cat');
+  var mbox = document.getElementById('mbox'), minner = document.getElementById('minner');
+
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function loadJSON(k) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
+  function saveJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]; }); }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function mergeConfig(c) {
+    var r = clone(DEFAULT_CONFIG); c = c || {};
+    ['misto', 'zpravy', 'kocka'].forEach(function (k) { if (c[k]) Object.assign(r[k], c[k]); });
+    return r;
+  }
+  function get(url, cb, asText) {
+    var xhr = new XMLHttpRequest();
+    xhr.open('GET', url, true);
+    xhr.timeout = 20000;
+    xhr.onload = function () {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try { cb(null, asText ? xhr.responseText : JSON.parse(xhr.responseText)); } catch (e) { cb(e); }
+      } else cb(new Error('HTTP ' + xhr.status));
+    };
+    xhr.onerror = xhr.ontimeout = function () { cb(new Error('síť')); };
+    xhr.send();
+  }
+
+  // ---------- škálování plochy ----------
+  function fitStage() {
+    var W = document.documentElement.clientWidth || window.innerWidth;
+    var H = document.documentElement.clientHeight || window.innerHeight;
+    if (!W || !H) { setTimeout(fitStage, 100); return; } // WebView ještě nemá rozměry
+    var s = Math.min(W / VW, H / VH);
+    var tx = (W - VW * s) / 2, ty = (H - VH * s) / 2;
+    stage.style.transform = 'translate(' + tx + 'px,' + ty + 'px) scale(' + s + ')';
+  }
+
+  // ---------- corner-pin (homografie -> matrix3d) ----------
+  function solve(A, b) {
+    var n = b.length, i, j, k;
+    for (i = 0; i < n; i++) A[i] = A[i].concat([b[i]]);
+    for (i = 0; i < n; i++) {
+      var max = i;
+      for (j = i + 1; j < n; j++) if (Math.abs(A[j][i]) > Math.abs(A[max][i])) max = j;
+      var t = A[i]; A[i] = A[max]; A[max] = t;
+      if (Math.abs(A[i][i]) < 1e-12) return null;
+      for (j = i + 1; j < n; j++) {
+        var f = A[j][i] / A[i][i];
+        for (k = i; k <= n; k++) A[j][k] -= f * A[i][k];
+      }
+    }
+    var x = new Array(n);
+    for (i = n - 1; i >= 0; i--) {
+      var s = A[i][n];
+      for (j = i + 1; j < n; j++) s -= A[i][j] * x[j];
+      x[i] = s / A[i][i];
+    }
+    return x;
+  }
+  function matrix3d(c, w, h) {
+    var src = [[0, 0], [w, 0], [w, h], [0, h]], A = [], b = [];
+    for (var i = 0; i < 4; i++) {
+      var x = src[i][0], y = src[i][1], u = c[i][0], v = c[i][1];
+      A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); b.push(u);
+      A.push([0, 0, 0, x, y, 1, -v * x, -v * y]); b.push(v);
+    }
+    var H = solve(A, b);
+    if (!H) return 'none';
+    var m = [H[0], H[3], 0, H[6], H[1], H[4], 0, H[7], 0, 0, 1, 0, H[2], H[5], 0, 1];
+    return 'matrix3d(' + m.map(function (n) { return +n.toFixed(10); }).join(',') + ')';
+  }
+  function dist(a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1]); }
+  function quadSize(c) {
+    return {
+      w: Math.max(80, Math.round((dist(c[0], c[1]) + dist(c[3], c[2])) / 2)),
+      h: Math.max(60, Math.round((dist(c[0], c[3]) + dist(c[1], c[2])) / 2))
+    };
+  }
+
+  // ---------- měření ----------
+  function fits(w, h, html, fs) {
+    mbox.style.width = w + 'px'; mbox.style.height = h + 'px';
+    minner.style.fontSize = fs + 'px';
+    minner.innerHTML = html;
+    return minner.scrollHeight <= minner.clientHeight + 1;
+  }
+  function finalize(w, h, html) {
+    var fs = settings.fs;
+    while (fs > settings.fs * 0.6 && !fits(w, h, html, fs)) fs -= 2;
+    return { html: html, fs: fs };
+  }
+  // Přidává bloky podle priority, dokud se vejdou (méně důležité vypadnou).
+  function fitBlocks(w, h, blocks) {
+    var html = blocks[0] || '';
+    for (var i = 1; i < blocks.length; i++) {
+      if (fits(w, h, html + blocks[i], settings.fs)) html += blocks[i]; else break;
+    }
+    return finalize(w, h, html);
+  }
+
+  // ---------- svátky ----------
+  // Občanský kalendář jmen (index = den v měsíci - 1). Prázdné = den bez jména.
+  var SVATKY = [
+    '|Karina|Radmila|Diana|Dalimil||Vilma|Čestmír|Vladan|Břetislav|Bohdana|Pravoslav|Edita|Radovan|Alice|Ctirad|Drahoslav|Vladislav|Doubravka|Ilona|Běla|Slavomír|Zdeněk|Milena|Miloš|Zora|Ingrid|Otýlie|Zdislava|Robin|Marika',
+    'Hynek|Nela|Blažej|Jarmila|Dobromila|Vanda|Veronika|Milada|Apolena|Mojmír|Božena|Slavěna|Věnceslav|Valentýn|Jiřina|Ljuba|Miloslava|Gizela|Patrik|Oldřich|Lenka|Petr|Svatopluk|Matěj|Liliana|Dorota|Alexandr|Lumír|Horymír',
+    'Bedřich|Anežka|Kamil|Stela|Kazimír|Miroslav|Tomáš|Gabriela|Františka|Viktorie|Anděla|Řehoř|Růžena|Rút a Matylda|Ida|Elena a Herbert|Vlastimil|Eduard|Josef|Světlana|Radek|Leona|Ivona|Gabriel|Marián|Emanuel|Dita|Soňa|Taťána|Arnošt|Kvido',
+    'Hugo|Erika|Richard|Ivana|Miroslava|Vendula|Heřman a Hermína|Ema|Dušan|Darja|Izabela|Julius|Aleš|Vincenc|Anastázie|Irena|Rudolf|Valérie|Rostislav|Marcela|Alexandra|Evženie|Vojtěch|Jiří|Marek|Oto|Jaroslav|Vlastislav|Robert|Blahoslav',
+    '|Zikmund|Alexej|Květoslav|Klaudie|Radoslav|Stanislav||Ctibor|Blažena|Svatava|Pankrác|Servác|Bonifác|Žofie|Přemysl|Aneta|Nataša|Ivo|Zbyšek|Monika|Emil|Vladimír|Jana|Viola|Filip|Valdemar|Vilém|Maxmilián|Ferdinand|Kamila',
+    'Laura|Jarmil|Tamara|Dalibor|Dobroslav|Norbert|Iveta a Slavoj|Medard|Stanislava|Gita|Bruno|Antonie|Antonín|Roland|Vít|Zbyněk|Adolf|Milan|Leoš|Květa|Alois|Pavla|Zdeňka|Jan|Ivan|Adriana|Ladislav|Lubomír|Petr a Pavel|Šárka',
+    'Jaroslava|Patricie|Radomír|Prokop|Cyril a Metoděj||Bohuslava|Nora|Drahoslava|Libuše a Amálie|Olga|Bořek|Markéta|Karolína|Jindřich|Luboš|Martina|Drahomíra|Čeněk|Ilja|Vítězslav|Magdaléna|Libor|Kristýna|Jakub|Anna|Věroslav|Viktor|Marta|Bořivoj|Ignác',
+    'Oskar|Gustav|Miluše|Dominik|Kristián|Oldřiška|Lada|Soběslav|Roman|Vavřinec|Zuzana|Klára|Alena|Alan|Hana|Jáchym|Petra|Helena|Ludvík|Bernard|Johana|Bohuslav|Sandra|Bartoloměj|Radim|Luděk|Otakar|Augustýn|Evelína|Vladěna|Pavlína',
+    'Linda a Samuel|Adéla|Bronislav|Jindřiška|Boris|Boleslav|Regína|Mariana|Daniela|Irma|Denisa|Marie|Lubor|Radka|Jolana|Ludmila|Naděžda|Kryštof|Zita|Oleg|Matouš|Darina|Berta|Jaromír|Zlata|Andrea|Jonáš|Václav|Michal|Jeroným',
+    'Igor|Olivie a Oliver|Bohumil|František|Eliška|Hanuš|Justýna|Věra|Štefan a Sára|Marina|Andrej|Marcel|Renáta|Agáta|Tereza|Havel|Hedvika|Lukáš|Michaela|Vendelín|Brigita|Sabina|Teodor|Nina|Beáta|Erik|Šarlota a Zoe||Silvie|Tadeáš|Štěpánka',
+    'Felix||Hubert|Karel|Miriam|Liběna|Saskie|Bohumír|Bohdan|Evžen|Martin|Benedikt|Tibor|Sáva|Leopold|Otmar|Mahulena|Romana|Alžběta|Nikola|Albert|Cecílie|Klement|Emílie|Kateřina|Artur|Xenie|René|Zina|Ondřej',
+    'Iva|Blanka|Svatoslav|Barbora|Jitka|Mikuláš|Ambrož a Benjamín|Květoslava|Vratislav|Julie|Dana|Simona|Lucie|Lýdie|Radana a Radan|Albína|Daniel|Miloslav|Ester|Dagmar|Natálie|Šimon|Vlasta|Adam a Eva||Štěpán|Žaneta|Bohumila|Judita|David|Silvestr'
+  ].map(function (m) { return m.split('|'); });
+  var PAMATNE = { '1-6': 'Tři králové', '11-2': 'Památka zesnulých' };
+  var SVATKY_STATNI = {
+    '1-1': 'Nový rok · Den obnovy samostatného českého státu', '5-1': 'Svátek práce', '5-8': 'Den vítězství',
+    '7-5': 'Den slovanských věrozvěstů Cyrila a Metoděje', '7-6': 'Den upálení mistra Jana Husa',
+    '9-28': 'Den české státnosti', '10-28': 'Den vzniku samostatného československého státu',
+    '11-17': 'Den boje za svobodu a demokracii', '12-24': 'Štědrý den', '12-25': '1. svátek vánoční', '12-26': '2. svátek vánoční'
+  };
+  function easter(y) { // gregoriánský výpočet Velikonoční neděle
+    var a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25),
+        g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4,
+        l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451),
+        mo = Math.floor((h + l - 7 * m + 114) / 31), da = ((h + l - 7 * m + 114) % 31) + 1;
+    return new Date(y, mo - 1, da);
+  }
+  function holiday(d) {
+    var k = (d.getMonth() + 1) + '-' + d.getDate();
+    if (SVATKY_STATNI[k]) return SVATKY_STATNI[k];
+    var e = easter(d.getFullYear());
+    var gf = new Date(e); gf.setDate(e.getDate() - 2);
+    var em = new Date(e); em.setDate(e.getDate() + 1);
+    if (d.toDateString() === gf.toDateString()) return 'Velký pátek';
+    if (d.toDateString() === em.toDateString()) return 'Velikonoční pondělí';
+    if (d.toDateString() === e.toDateString()) return 'Velikonoční neděle';
+    return null;
+  }
+  function nameFor(d) {
+    var iso = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+    if (nameday && nameday.date === iso && nameday.name) return nameday.name; // z svatkyapi.cz
+    return SVATKY[d.getMonth()][d.getDate() - 1] || '';
+  }
+  function fetchNameday() {
+    var d = new Date(), iso = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+    if (nameday && nameday.date === iso) return;
+    get('https://svatkyapi.cz/api/day/' + iso, function (err, j) {
+      if (err || !j || !j.name) return;
+      nameday = { date: iso, name: j.name };
+      saveJSON(LS_NAMEDAY, nameday); render();
+    });
+  }
+
+  // ---------- počasí (Open-Meteo) ----------
+  var WMO = {
+    0: ['Jasno', '☀️', '🌙'], 1: ['Skoro jasno', '🌤️', '🌙'], 2: ['Polojasno', '⛅', '☁️'], 3: ['Zataženo', '☁️'],
+    45: ['Mlha', '🌫️'], 48: ['Mlha s námrazou', '🌫️'],
+    51: ['Slabé mrholení', '🌦️'], 53: ['Mrholení', '🌦️'], 55: ['Silné mrholení', '🌧️'],
+    56: ['Mrznoucí mrholení', '🌧️'], 57: ['Mrznoucí mrholení', '🌧️'],
+    61: ['Slabý déšť', '🌦️'], 63: ['Déšť', '🌧️'], 65: ['Silný déšť', '🌧️'],
+    66: ['Mrznoucí déšť', '🌧️'], 67: ['Mrznoucí déšť', '🌧️'],
+    71: ['Slabé sněžení', '🌨️'], 73: ['Sněžení', '🌨️'], 75: ['Husté sněžení', '❄️'], 77: ['Sněhová zrna', '🌨️'],
+    80: ['Přeháňky', '🌦️'], 81: ['Přeháňky', '🌧️'], 82: ['Silné přeháňky', '🌧️'],
+    85: ['Sněhové přeháňky', '🌨️'], 86: ['Sněhové přeháňky', '❄️'],
+    95: ['Bouřka', '⛈️'], 96: ['Bouřka s kroupami', '⛈️'], 99: ['Bouřka s kroupami', '⛈️']
+  };
+  function wDesc(code) { return (WMO[code] || ['–'])[0]; }
+  function wIcon(code, isDay) { var w = WMO[code]; if (!w) return '·'; return (!isDay && w[2]) ? w[2] : w[1]; }
+  var DNY = ['ne', 'po', 'út', 'st', 'čt', 'pá', 'so'];
+  var DNY_CELE = ['neděle', 'pondělí', 'úterý', 'středa', 'čtvrtek', 'pátek', 'sobota'];
+  var MESICE = ['ledna', 'února', 'března', 'dubna', 'května', 'června', 'července', 'srpna', 'září', 'října', 'listopadu', 'prosince'];
+  function deg(v) { return Math.round(v) + '°'; }
+
+  function fetchWeather() {
+    var m = config.misto;
+    var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + m.lat + '&longitude=' + m.lon +
+      '&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day' +
+      '&hourly=temperature_2m,weather_code,precipitation_probability,is_day' +
+      '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum' +
+      '&timezone=Europe%2FPrague&forecast_days=4';
+    get(url, function (err, j) {
+      if (err || !j || !j.current) return;
+      weather = j; weather.place = m.nazev; weather.fetched = Date.now();
+      saveJSON(LS_WEATHER, weather); render();
+    });
+  }
+  function weatherBlocks() {
+    var W = weather;
+    if (!W || !W.current) return ['<h2>Počasí</h2><p class="msg">Načítám počasí…</p>'];
+    var c = W.current, D = W.daily, H = W.hourly;
+    var b = [];
+    b.push('<h2>Počasí · ' + esc(W.place || config.misto.nazev) + '</h2>' +
+      '<div class="wnow"><span class="wi">' + wIcon(c.weather_code, c.is_day) + '</span><span class="wt">' + deg(c.temperature_2m) + '</span></div>' +
+      '<div class="wd">' + wDesc(c.weather_code) + ' · pocitově ' + deg(c.apparent_temperature) + '</div>');
+    if (D) b.push('<div class="wx">dnes ' + deg(D.temperature_2m_min[0]) + ' / ' + deg(D.temperature_2m_max[0]) +
+      (D.precipitation_probability_max[0] != null ? ' · srážky ' + D.precipitation_probability_max[0] + ' %' : '') +
+      '<br>vítr ' + Math.round(c.wind_speed_10m) + ' km/h · vlhkost ' + c.relative_humidity_2m + ' %</div>');
+    if (H && H.time) {
+      var start = 0; while (start < H.time.length && H.time[start] <= c.time) start++;
+      var cells = '';
+      for (var k = 0; k < 4; k++) {
+        var i = start + k * 3; if (i >= H.time.length) break;
+        cells += '<div><div class="h">' + H.time[i].slice(11, 13) + ' h</div><div class="i">' + wIcon(H.weather_code[i], H.is_day[i]) +
+          '</div><div class="t">' + deg(H.temperature_2m[i]) + '</div><div class="p">' + (H.precipitation_probability[i] || 0) + ' %</div></div>';
+      }
+      if (cells) b.push('<div class="hours">' + cells + '</div>');
+    }
+    if (D && D.time) {
+      var rows = '';
+      for (var d = 1; d < D.time.length; d++) {
+        var dt = new Date(D.time[d] + 'T12:00:00');
+        rows += '<div class="day"><b>' + DNY[dt.getDay()] + '</b><span>' + wIcon(D.weather_code[d], 1) + '</span><span class="mm"><b>' +
+          deg(D.temperature_2m_max[d]) + '</b> <span>' + deg(D.temperature_2m_min[d]) + '</span></span></div>';
+      }
+      b.push(rows);
+    }
+    return b;
+  }
+
+  // ---------- zprávy (RSS) ----------
+  function fetchNews() {
+    var feeds = config.zpravy.rss || [], left = feeds.length, items = [];
+    if (!left) return;
+    feeds.forEach(function (url) {
+      get(url, function (err, text) {
+        if (!err) {
+          try {
+            var doc = new DOMParser().parseFromString(text, 'text/xml');
+            var nodes = doc.getElementsByTagName('item');
+            for (var i = 0; i < nodes.length; i++) {
+              var t = nodes[i].getElementsByTagName('title')[0], p = nodes[i].getElementsByTagName('pubDate')[0];
+              if (!t) continue;
+              items.push({ t: t.textContent.trim(), d: p ? Date.parse(p.textContent) || 0 : 0 });
+            }
+          } catch (e) {}
+        }
+        if (--left === 0 && items.length) {
+          items.sort(function (a, b) { return b.d - a.d; });
+          var seen = {}, out = [];
+          items.forEach(function (it) { if (!seen[it.t] && out.length < (config.zpravy.pocet || 12)) { seen[it.t] = 1; out.push(it); } });
+          var changed = JSON.stringify(out) !== JSON.stringify(news && news.items);
+          news = { items: out, fetched: Date.now() };
+          saveJSON(LS_NEWS, news);
+          if (changed) render();
+        }
+      }, true);
+    });
+  }
+  function newsHtml(it) {
+    var t = '';
+    if (it.d) { var d = new Date(it.d); t = pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+    return '<div class="news">' + (t ? '<span class="nt">' + t + '</span>' : '') + esc(it.t) + '</div>';
+  }
+
+  // ---------- svátek / hodiny ----------
+  function svatekHtml() {
+    var d = new Date(), tm = new Date(d.getTime() + 864e5);
+    var name = nameFor(d), tname = nameFor(tm), hol = holiday(d);
+    var spec = PAMATNE[(d.getMonth() + 1) + '-' + d.getDate()];
+    return [
+      '<div class="den">' + DNY_CELE[d.getDay()] + '</div><div class="datum">' + d.getDate() + '. ' + MESICE[d.getMonth()] + ' ' + d.getFullYear() + '</div>' +
+      '<div class="hod" data-clock>' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + '</div>',
+      (hol ? '<div class="stat">' + esc(hol) + '</div>' : '') +
+      (name ? '<h2>Svátek má</h2><div class="jmeno">' + esc(name) + '</div>' : (spec ? '<div class="jmeno">' + esc(spec) + '</div>' : '')),
+      tname ? '<p class="sub">zítra ' + esc(tname) + '</p>' : ''
+    ];
+  }
+
+  // ---------- rozložení ----------
+  function buildLayout() {
+    layout = regions.map(function (r) { var s = quadSize(r.c); return { w: s.w, h: s.h, pages: null }; });
+    totalPages = 1;
+    regions.forEach(function (reg, idx) {
+      var L = layout[idx];
+      if (reg.role === 'svatek') L.pages = [fitBlocks(L.w, L.h, svatekHtml())];
+      else if (reg.role === 'pocasi') L.pages = [fitBlocks(L.w, L.h, weatherBlocks())];
+    });
+    // zprávy tečou postupně přes všechny oblasti s rolí "zpravy", pak další strana
+    var nRegs = [];
+    regions.forEach(function (r, i) { if (r.role === 'zpravy') nRegs.push(i); });
+    if (nRegs.length) {
+      var items = news && news.items && news.items.length ? news.items.map(newsHtml) : ['<p class="msg">Načítám zprávy…</p>'];
+      var chunks = [], pos = 0, k = 0;
+      while (pos < items.length) {
+        var L = layout[nRegs[k % nRegs.length]];
+        var head = k % nRegs.length === 0 ? '<h2>Zprávy</h2>' : '';
+        var cur = [];
+        while (pos < items.length && fits(L.w, L.h, head + cur.concat(items[pos]).join(''), settings.fs)) cur.push(items[pos++]);
+        if (!cur.length) cur.push(items[pos++]); // jedna dlouhá zpráva – zmenší se písmo
+        chunks.push(finalize(L.w, L.h, head + cur.join('')));
+        k++;
+      }
+      nRegs.forEach(function (ri, j) {
+        layout[ri].pages = [];
+        for (var p = 0; p * nRegs.length + j < chunks.length || p === 0; p++) {
+          layout[ri].pages.push(chunks[p * nRegs.length + j] || { html: '', fs: settings.fs });
+        }
+      });
+      totalPages = Math.ceil(chunks.length / nRegs.length);
+    }
+    if (page >= totalPages) page = 0;
+  }
+
+  // ---------- vykreslení ----------
+  function render() {
+    buildLayout();
+    regionsEl.innerHTML = '';
+    regions.forEach(function (reg, idx) {
+      var L = layout[idx];
+      var el = document.createElement('div');
+      el.className = 'region' + (reg.role === 'kocka' ? ' ghost' : '');
+      el.style.width = L.w + 'px'; el.style.height = L.h + 'px';
+      el.style.transform = matrix3d(reg.c, L.w, L.h);
+      var html = '';
+      if (L.pages) {
+        var pg = L.pages[Math.min(page, L.pages.length - 1)];
+        if (reg.role === 'zpravy' && page >= L.pages.length) pg = { html: '', fs: settings.fs };
+        html = '<div class="inner" style="font-size:' + pg.fs + 'px">' + pg.html + '</div>';
+        if (reg.role === 'zpravy' && totalPages > 1) html += '<div class="pg">' + (page + 1) + '/' + totalPages + '</div>';
+      }
+      if (calib) html += helpHtml(idx);
+      el.innerHTML = html;
+      regionsEl.appendChild(el);
+    });
+    drawOverlay();
+    if (!cat.running) placeCat(cat.corner, false);
+  }
+
+  var relayoutTimer = null;
+  function updateGeometry(idx) {
+    var el = regionsEl.children[idx];
+    if (el) {
+      var s = quadSize(regions[idx].c);
+      el.style.width = s.w + 'px'; el.style.height = s.h + 'px';
+      el.style.transform = matrix3d(regions[idx].c, s.w, s.h);
+    }
+    drawOverlay();
+    if (regions[idx].role === 'kocka' && !cat.running) placeCat(calib ? calib.c : cat.corner, false);
+    clearTimeout(relayoutTimer);
+    relayoutTimer = setTimeout(render, 400);
+  }
+
+  // ---------- kočka ----------
+  var cat = { corner: Math.floor(Math.random() * 4), running: false, timer: null, endTimer: null };
+  function catCorners() {
+    for (var i = 0; i < regions.length; i++) if (regions[i].role === 'kocka') return regions[i].c;
+    return [[20, 20], [VW - 20, 20], [VW - 20, VH - 20], [20, VH - 20]];
+  }
+  function catScale() { return (config.kocka.velikost || 170) / 180; }
+  // Levý horní roh boxu kočky tak, aby seděla uvnitř obdélníku rohů.
+  function catPos(corner) {
+    var p = catCorners()[corner], s = catScale(), w = 220 * s, h = 180 * s;
+    return [corner === 1 || corner === 2 ? p[0] - w : p[0], corner >= 2 ? p[1] - h : p[1]];
+  }
+  function setCatTransform(xy, ms) {
+    catEl.style.transition = ms ? 'transform ' + ms + 'ms linear' : 'none';
+    catEl.style.transform = 'translate(' + xy[0].toFixed(1) + 'px,' + xy[1].toFixed(1) + 'px) scale(' + catScale() + ')';
+  }
+  function placeCat(corner, keepFacing) {
+    cat.corner = corner;
+    setCatTransform(catPos(corner), 0);
+    if (!keepFacing) catEl.classList.toggle('left', corner === 1 || corner === 2); // dívá se dovnitř
+  }
+  function scheduleCat() {
+    clearTimeout(cat.timer);
+    var k = config.kocka, min = Math.max(0.2, k.minMinut || 2), max = Math.max(min, k.maxMinut || 7);
+    cat.timer = setTimeout(runCat, (min + Math.random() * (max - min)) * 60000);
+  }
+  function runCat() {
+    if (cat.running) return;
+    if (calib) { scheduleCat(); return; }
+    var to; do { to = Math.floor(Math.random() * 4); } while (to === cat.corner);
+    var a = catPos(cat.corner), b = catPos(to);
+    var ms = Math.max(1500, Math.round(dist(a, b) / (config.kocka.rychlost || 520) * 1000));
+    cat.running = true;
+    catEl.classList.add('running');
+    catEl.classList.toggle('left', b[0] < a[0] - 1 || (Math.abs(b[0] - a[0]) <= 1 && catEl.classList.contains('left')));
+    catEl.getBoundingClientRect(); // vynutí start přechodu
+    setCatTransform(b, ms);
+    clearTimeout(cat.endTimer);
+    cat.endTimer = setTimeout(function () {
+      cat.running = false;
+      catEl.classList.remove('running');
+      placeCat(to, false);
+      scheduleCat();
+    }, ms + 50);
+  }
+
+  // ---------- kalibrace ----------
+  var TOOLBAR = [
+    ['add', '＋ Přidat oblast'],
+    ['remove', '－ Odebrat poslední oblast'],
+    ['fs', 'Písmo'],
+    ['reset', '↺ Výchozí rozložení'],
+    ['done', '✓ Hotovo (uložit a ukončit)']
+  ];
+
+  function helpHtml(idx) {
+    if (!calib) return '';
+    var inToolbar = calib.r >= regions.length;
+    if (inToolbar && idx === 0) {
+      return '<div class="help"><b>KALIBRACE – nabídka</b><br>' + TOOLBAR.map(function (t, i) {
+        var label = t[1];
+        if (t[0] === 'add') label += ': ◀ ' + ROLE_NAMES[calib.addRole] + ' ▶';
+        if (t[0] === 'fs') label += ': ◀ ' + settings.fs + ' ▶';
+        if (t[0] === 'reset' && calib.confirmReset) label = '↺ Opravdu? Stiskni OK znovu';
+        return '<div class="tb' + (i === calib.tb ? ' sel' : '') + '">' + label + '</div>';
+      }).join('') + '<small>▲▼ výběr · ◀▶ změna · OK potvrdit · Back zpět na rohy</small></div>';
+    }
+    if (!inToolbar && idx === calib.r) {
+      return '<div class="help"><b>KALIBRACE</b> · oblast ' + (idx + 1) + '/' + regions.length +
+        ' (' + (ROLE_NAMES[regions[idx].role] || regions[idx].role) + ')<br>Roh <b>' + (calib.c + 1) + '</b>' +
+        ' [' + regions[idx].c[calib.c].join(', ') + ']<br><small>šipky = posun · OK = další roh · Back = zpět · dlouhé OK = konec</small></div>';
+    }
+    return '';
+  }
+
+  function drawOverlay() {
+    if (!calib) { overlay.innerHTML = ''; return; }
+    var s = '';
+    regions.forEach(function (reg, i) {
+      var active = i === calib.r, col = active ? '#ff3b30' : (reg.role === 'kocka' ? '#ff9f0a' : '#30d158');
+      var pts = reg.c.map(function (p) { return p.join(','); }).join(' ');
+      s += '<polygon points="' + pts + '" fill="none" stroke="' + col + '" stroke-width="' + (active ? 6 : 3) + '"' + (reg.role === 'kocka' ? ' stroke-dasharray="18 12"' : '') + '/>';
+      var cx = 0, cy = 0;
+      reg.c.forEach(function (p) { cx += p[0] / 4; cy += p[1] / 4; });
+      if (!active) s += '<text x="' + cx + '" y="' + (cy - 60) + '" font-size="54" font-weight="800" fill="' + col + '" text-anchor="middle" stroke="#000" stroke-width="2">' + (i + 1) + '</text>';
+      reg.c.forEach(function (p, ci) {
+        var on = active && ci === calib.c;
+        s += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + (on ? 26 : 16) + '" fill="' + (on ? '#ffd60a' : '#000') + '" stroke="' + col + '" stroke-width="4"/>';
+        s += '<text x="' + p[0] + '" y="' + (p[1] + (on ? 11 : 8)) + '" font-size="' + (on ? 32 : 22) + '" font-weight="800" text-anchor="middle" fill="' + (on ? '#000' : '#fff') + '">' + (ci + 1) + '</text>';
+      });
+    });
+    overlay.innerHTML = s;
+  }
+
+  function saveCalib() { saveJSON(LS_REGIONS, regions); saveJSON(LS_SETTINGS, settings); }
+  function calibCatPreview() { // při kalibraci rohů kočky sedí kočka v právě upravovaném rohu
+    if (calib && calib.r < regions.length && regions[calib.r].role === 'kocka' && !cat.running) placeCat(calib.c, false);
+  }
+
+  function toggleCalib() {
+    if (calib) { calib = null; document.body.classList.remove('calib'); saveCalib(); }
+    else { calib = { r: 0, c: 0, tb: 0, confirmReset: false, addRole: 'zpravy' }; document.body.classList.add('calib'); }
+    render(); calibCatPreview();
+  }
+
+  function calibOK() {
+    if (calib.r >= regions.length) { toolbarAction(TOOLBAR[calib.tb][0]); return; }
+    calib.c++;
+    if (calib.c > 3) { calib.c = 0; calib.r++; calib.tb = 0; }
+    render(); calibCatPreview();
+  }
+  function calibBack() {
+    calib.confirmReset = false;
+    if (calib.r >= regions.length) { calib.r = regions.length - 1; calib.c = 3; render(); calibCatPreview(); return; }
+    calib.c--;
+    if (calib.c < 0) {
+      if (calib.r === 0) { toggleCalib(); return; } // zpět z úplně prvního rohu = konec kalibrace
+      calib.r--; calib.c = 3;
+    }
+    render(); calibCatPreview();
+  }
+  function calibArrow(dir, rep) {
+    if (calib.r >= regions.length) {
+      var item = TOOLBAR[calib.tb][0];
+      if (dir === 'up') calib.tb = (calib.tb + TOOLBAR.length - 1) % TOOLBAR.length;
+      else if (dir === 'down') calib.tb = (calib.tb + 1) % TOOLBAR.length;
+      else if (item === 'add') {
+        var i = ROLES.indexOf(calib.addRole);
+        calib.addRole = ROLES[(i + (dir === 'left' ? ROLES.length - 1 : 1)) % ROLES.length];
+      } else if (item === 'fs') {
+        settings.fs = dir === 'left' ? Math.max(16, settings.fs - 2) : Math.min(80, settings.fs + 2);
+        saveCalib();
+      }
+      calib.confirmReset = false;
+      render(); return;
+    }
+    var step = rep < 6 ? 5 : rep < 16 ? 10 : rep < 30 ? 20 : 40; // při podržení zrychluje
+    var p = regions[calib.r].c[calib.c];
+    if (dir === 'left') p[0] -= step; if (dir === 'right') p[0] += step;
+    if (dir === 'up') p[1] -= step; if (dir === 'down') p[1] += step;
+    p[0] = Math.max(0, Math.min(VW, p[0])); p[1] = Math.max(0, Math.min(VH, p[1]));
+    saveJSON(LS_REGIONS, regions);
+    var el = regionsEl.children[calib.r];
+    if (el) { var hp = el.querySelector('.help'); if (hp) hp.outerHTML = helpHtml(calib.r); }
+    updateGeometry(calib.r);
+  }
+  function toolbarAction(a) {
+    if (a !== 'reset') calib.confirmReset = false;
+    if (a === 'add') {
+      regions.push({ role: calib.addRole, c: [[660, 340], [1260, 340], [1260, 740], [660, 740]] });
+      calib.r = regions.length - 1; calib.c = 0;
+    }
+    else if (a === 'remove') { if (regions.length > 1) regions.pop(); }
+    else if (a === 'reset') {
+      if (!calib.confirmReset) { calib.confirmReset = true; }
+      else { regions = clone(DEFAULT_REGIONS); settings.fs = 30; calib.confirmReset = false; }
+    }
+    else if (a === 'done') { toggleCalib(); return; }
+    saveCalib(); render(); calibCatPreview();
+  }
+
+  // ---------- ovládání ----------
+  function keyName(e) {
+    switch (e.key) {
+      case 'ArrowLeft': return 'left'; case 'ArrowRight': return 'right';
+      case 'ArrowUp': return 'up'; case 'ArrowDown': return 'down';
+      case 'Enter': case ' ': return 'ok';
+      case 'Escape': case 'Backspace': case 'BrowserBack': case 'GoBack': return 'back';
+    }
+    if (e.keyCode === 13 || e.keyCode === 23) return 'ok';
+    return null;
+  }
+  var ok = { down: false, fired: false, timer: null };
+  var rep = {};
+  var LONG_MS = 700;
+
+  function longOK() { if (ok.fired) return; ok.fired = true; clearTimeout(ok.timer); toggleCalib(); }
+  // Krátké OK: obnovit data a pustit kočku.
+  function shortOK() { if (calib) { calibOK(); return; } refreshAll(true); runCat(); }
+
+  function flipPage(d) {
+    if (totalPages < 2) return;
+    page = (page + d + totalPages) % totalPages; lastPageFlip = Date.now(); render();
+  }
+
+  document.addEventListener('keydown', function (e) {
+    var k = keyName(e); if (!k) return;
+    e.preventDefault();
+    if (k === 'ok') {
+      if (!ok.down) { ok = { down: true, fired: false, timer: setTimeout(longOK, LONG_MS) }; }
+      else if (e.repeat) longOK(); // Android posílá opakovaný keydown při dlouhém stisku
+      return;
+    }
+    if (k === 'back') { if (!e.repeat) handleBack(); return; }
+    rep[k] = e.repeat ? (rep[k] || 0) + 1 : 0;
+    if (calib) { calibArrow(k, rep[k]); return; }
+    if (k === 'left') flipPage(-1);
+    if (k === 'right') flipPage(1);
+  });
+  document.addEventListener('keyup', function (e) {
+    var k = keyName(e); if (!k) return;
+    e.preventDefault();
+    if (k === 'ok') { clearTimeout(ok.timer); if (ok.down && !ok.fired) shortOK(); ok.down = false; }
+    else rep[k] = 0;
+  });
+
+  function handleBack() { if (calib) { calibBack(); return true; } return false; }
+  // Volá Android aplikace: Back (true = stránka zpracovala, false = aplikace se zavře) a krátké/dlouhé OK.
+  window.appBack = handleBack;
+  window.appOk = function (kind) { if (kind === 'long') toggleCalib(); else shortOK(); return true; };
+
+  // ---------- načítání ----------
+  var last = { weather: 0, news: 0, config: 0 };
+  function fetchConfig() {
+    get('config.json?t=' + Date.now(), function (err, j) {
+      if (err || !j) return;
+      var old = JSON.stringify(config.misto);
+      config = mergeConfig(j); saveJSON(LS_CONFIG, j);
+      if (JSON.stringify(config.misto) !== old) fetchWeather();
+    });
+  }
+  function refreshAll(force) {
+    var now = Date.now();
+    if (force || now - last.config > 30 * 60000) { last.config = now; fetchConfig(); }
+    if (force || now - last.weather > 15 * 60000) { last.weather = now; fetchWeather(); }
+    if (force || now - last.news > 10 * 60000) { last.news = now; fetchNews(); }
+    fetchNameday();
+  }
+
+  var lastDay = new Date().getDate(), startedAt = Date.now();
+  function tick() {
+    var d = new Date();
+    if (d.getDate() !== lastDay) { lastDay = d.getDate(); render(); }
+    else {
+      var t = pad(d.getHours()) + ':' + pad(d.getMinutes());
+      var cl = document.querySelectorAll('[data-clock]');
+      for (var i = 0; i < cl.length; i++) if (cl[i].textContent !== t) cl[i].textContent = t;
+    }
+    var flip = (config.zpravy.strankaSekund || 20) * 1000;
+    if (!calib && totalPages > 1 && Date.now() - lastPageFlip >= flip) flipPage(1);
+    refreshAll(false);
+    // jednou denně ve 3:30 načíst stránku znovu (nové verze stránky z GitHub Pages)
+    if (!calib && d.getHours() === 3 && d.getMinutes() === 30 && Date.now() - startedAt > 3600000) location.reload();
+  }
+
+  // ---------- start ----------
+  window.addEventListener('resize', function () { fitStage(); });
+  fitStage();
+  render();
+  refreshAll(true);
+  setInterval(tick, 5000);
+  scheduleCat();
+  setTimeout(runCat, 8000); // kočka se hned ukáže v akci
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+{
+  "misto": { "nazev": "Praha", "lat": 50.0755, "lon": 14.4378 },
+  "zpravy": {
+    "rss": ["https://www.irozhlas.cz/rss/irozhlas"],
+    "pocet": 12,
+    "strankaSekund": 20
+  },
+  "kocka": { "minMinut": 2, "maxMinut": 7, "velikost": 170, "rychlost": 520 }
+}
