@@ -11,7 +11,8 @@ Statická stránka pro GitHub Pages, stejný princip jako [kuchyn](https://githu
 | dvířka 3 + 4 – `zpravy` | nejnovější titulky; tečou z 3 do 4, strany se samy střídají |
 | `kocka` (přerušovaný rámeček) | nic nekreslí – její 4 rohy jsou místa, kde sedí kočka |
 
-Kočka sedí v jednom rohu, mrká a vrtí ocasem, a jednou za pár minut přeběhne do jiného rohu.
+Kočka sedí v jednom rohu, dýchá, mrká a vrtí ocasem, a zhruba jednou za minutu přeběhne cvalem do jiného rohu.
+Kreslí se po snímcích (trup, nohy s kolenem, ocas, hlava); fáze nohou se posouvá podle uražené vzdálenosti, takže tlapky neklouzou.
 
 ## Zdroje dat (vše bez klíčů, načítá přímo stránka)
 
@@ -25,13 +26,13 @@ Poslední data se drží v `localStorage`, takže bez sítě zůstane zobrazený
 
 ```jsonc
 {
-  "misto": { "nazev": "Praha", "lat": 50.0755, "lon": 14.4378 },  // místo pro počasí
+  "misto": { "nazev": "Benešov", "lat": 49.7816, "lon": 14.6869 },  // místo pro počasí
   "zpravy": {
     "rss": ["https://www.irozhlas.cz/rss/irozhlas"],  // RSS musí povolovat CORS (iRozhlas, iDNES ano)
     "pocet": 12,             // kolik titulků celkem
     "strankaSekund": 20      // jak často se střídají strany zpráv
   },
-  "kocka": { "minMinut": 2, "maxMinut": 7, "velikost": 170, "rychlost": 520 }  // velikost v px plochy, rychlost px/s
+  "kocka": { "minMinut": 0.75, "maxMinut": 1.25, "velikost": 170, "rychlost": 860 }  // interval v minutách, velikost v px plochy, max. rychlost px/s
 }
 ```
 

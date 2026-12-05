@@ -1,9 +1,9 @@
 {
-  "misto": { "nazev": "Praha", "lat": 50.0755, "lon": 14.4378 },
+  "misto": { "nazev": "Benešov", "lat": 49.7816, "lon": 14.6869 },
   "zpravy": {
     "rss": ["https://www.irozhlas.cz/rss/irozhlas"],
     "pocet": 12,
     "strankaSekund": 20
   },
-  "kocka": { "minMinut": 2, "maxMinut": 7, "velikost": 170, "rychlost": 520 }
+  "kocka": { "minMinut": 0.75, "maxMinut": 1.25, "velikost": 170, "rychlost": 860 }
 }
