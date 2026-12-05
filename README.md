@@ -54,7 +54,10 @@ Změnu commitni a pushni do `main`; stránka si config stáhne do 30 minut (nebo
   U oblasti „rohy pro kočku“ kočka hned sedí v upravovaném rohu.
 - **Back** = předchozí roh; z prvního rohu první oblasti kalibraci ukončí.
 - Po poslední oblasti je **nabídka** (▲▼ výběr, ◀▶ změna, OK potvrdit): přidat oblast zvoleného typu,
-  odebrat poslední oblast, velikost písma, výchozí rozložení (potvrzuje se 2×), hotovo.
+  odebrat poslední oblast, velikost písma, **jas oblasti** (lokální stmívání), výchozí rozložení (potvrzuje se 2×), hotovo.
+- **Jas oblasti:** v nabídce na řádku „☀ Jas – oblast“ vyber šipkami ◀▶ oblast (zvýrazní se žlutě),
+  na řádku „☀ Jas“ ji ztlum po 5 % (10–100 %). Hodí se na dvířka blíž projektoru, která svítí víc.
+  Pro oblast „rohy pro kočku“ se ztlumí kočka.
 - Vše se ukládá do `localStorage` WebView na sticku (souřadnice v ploše 1920×1080).
 
 Na notebooku: Enter = OK, Esc/Backspace = Back.

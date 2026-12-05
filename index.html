@@ -17,6 +17,7 @@
   .sub { font-size: .8em; color: #555; margin: 0 0 .5em; }
   .msg { font-size: 1.1em; color: #8a3b12; }
   .pg { position: absolute; right: 22px; bottom: 12px; font-size: 26px; font-weight: 800; color: #8a3b12; }
+  .dim { position: absolute; inset: 0; background: #000; pointer-events: none; z-index: 10; }
   .napis { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; white-space: nowrap; overflow: hidden; font-weight: 800; color: #8a3b12; letter-spacing: .02em; }
   .measure { position: absolute; left: -99999px; top: 0; visibility: hidden; }
 
@@ -453,6 +454,10 @@
         html = '<div class="inner" style="font-size:' + pg.fs + 'px">' + pg.html + '</div>';
         if (reg.role === 'zpravy' && totalPages > 1) html += '<div class="pg">' + (page + 1) + '/' + totalPages + '</div>';
       }
+      // lokální stmívání: černá vrstva přes oblast (jas 100 % = bez ztlumení)
+      var jas = regionJas(reg);
+      if (jas < 1 && reg.role !== 'kocka') html += '<div class="dim" style="opacity:' + (1 - jas).toFixed(2) + '"></div>';
+      if (reg.role === 'kocka') catCanvas.style.filter = jas < 1 ? 'brightness(' + jas.toFixed(2) + ')' : '';
       if (calib) html += helpHtml(idx);
       el.innerHTML = html;
       regionsEl.appendChild(el);
@@ -686,6 +691,8 @@
     ['add', '＋ Přidat oblast'],
     ['remove', '－ Odebrat poslední oblast'],
     ['fs', 'Písmo'],
+    ['jasr', '☀ Jas – oblast'],
+    ['jas', '☀ Jas'],
     ['reset', '↺ Výchozí rozložení'],
     ['done', '✓ Hotovo (uložit a ukončit)']
   ];
@@ -698,6 +705,9 @@
         var label = t[1];
         if (t[0] === 'add') label += ': ◀ ' + ROLE_NAMES[calib.addRole] + ' ▶';
         if (t[0] === 'fs') label += ': ◀ ' + settings.fs + ' ▶';
+        var jr = Math.min(calib.jasR || 0, regions.length - 1);
+        if (t[0] === 'jasr') label += ': ◀ ' + (jr + 1) + ' (' + (ROLE_NAMES[regions[jr].role] || regions[jr].role) + ') ▶';
+        if (t[0] === 'jas') label += ' oblasti ' + (jr + 1) + ': ◀ ' + Math.round(regionJas(regions[jr]) * 100) + ' % ▶';
         if (t[0] === 'reset' && calib.confirmReset) label = '↺ Opravdu? Stiskni OK znovu';
         return '<div class="tb' + (i === calib.tb ? ' sel' : '') + '">' + label + '</div>';
       }).join('') + '<small>▲▼ výběr · ◀▶ změna · OK potvrdit · Back zpět na rohy</small></div>';
@@ -714,7 +724,8 @@
     if (!calib) { overlay.innerHTML = ''; return; }
     var s = '';
     regions.forEach(function (reg, i) {
-      var active = i === calib.r, col = active ? '#ff3b30' : (reg.role === 'kocka' ? '#ff9f0a' : '#30d158');
+      var jasSel = calib.r >= regions.length && /^jas/.test(TOOLBAR[calib.tb][0]) && i === Math.min(calib.jasR || 0, regions.length - 1);
+      var active = i === calib.r || jasSel, col = jasSel ? '#ffd60a' : active ? '#ff3b30' : (reg.role === 'kocka' ? '#ff9f0a' : '#30d158');
       var pts = reg.c.map(function (p) { return p.join(','); }).join(' ');
       s += '<polygon points="' + pts + '" fill="none" stroke="' + col + '" stroke-width="' + (active ? 6 : 3) + '"' + (reg.role === 'kocka' ? ' stroke-dasharray="18 12"' : '') + '/>';
       var cx = 0, cy = 0;
@@ -729,6 +740,7 @@
     overlay.innerHTML = s;
   }
 
+  function regionJas(r) { return typeof r.jas === 'number' ? Math.max(.1, Math.min(1, r.jas)) : 1; }
   function saveCalib() { saveJSON(LS_REGIONS, regions); saveJSON(LS_SETTINGS, settings); }
   function calibCatPreview() { // při kalibraci rohů kočky sedí kočka v právě upravovaném rohu
     if (calib && calib.r < regions.length && regions[calib.r].role === 'kocka') placeCat(calib.c);
@@ -766,6 +778,14 @@
         calib.addRole = ROLES[(i + (dir === 'left' ? ROLES.length - 1 : 1)) % ROLES.length];
       } else if (item === 'fs') {
         settings.fs = dir === 'left' ? Math.max(16, settings.fs - 2) : Math.min(80, settings.fs + 2);
+        saveCalib();
+      } else if (item === 'jasr') {
+        var n = regions.length, jr = Math.min(calib.jasR || 0, n - 1);
+        calib.jasR = (jr + (dir === 'left' ? n - 1 : 1)) % n;
+      } else if (item === 'jas') {
+        var R = regions[Math.min(calib.jasR || 0, regions.length - 1)];
+        var pct = Math.round(regionJas(R) * 100) + (dir === 'left' ? -5 : 5);
+        R.jas = Math.max(10, Math.min(100, pct)) / 100;
         saveCalib();
       }
       calib.confirmReset = false;
