@@ -46,7 +46,8 @@
   .news .nt { font-size: .7em; font-weight: 800; color: #8a3b12; margin-right: .35em; }
 
   /* kočka */
-  #cat { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none; z-index: 5; overflow: visible; }
+  /* Malé SVG jen kolem kočky: při běhu se překresluje jen ono, posun dělá kompozitor (transform). */
+  #cat { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 5; overflow: visible; transform-origin: 0 0; will-change: transform; }
 
   /* kalibrace */
   #overlay { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none; display: none; z-index: 10; }
@@ -60,7 +61,7 @@
 <body>
 <div id="stage">
   <div id="regions"></div>
-  <svg id="cat" viewBox="0 0 1920 1080" xmlns="http://www.w3.org/2000/svg"><g id="catg"></g></svg>
+  <svg id="cat" viewBox="-120 -150 240 166" xmlns="http://www.w3.org/2000/svg"><g id="catg"></g></svg>
   <svg id="overlay" viewBox="0 0 1920 1080" xmlns="http://www.w3.org/2000/svg"></svg>
 </div>
 <div class="measure"><div class="region" id="mbox"><div class="inner" id="minner"></div></div></div>
@@ -629,10 +630,12 @@
     cat.head.setAttribute('transform', 'translate(' + f1(head[0]) + ',' + f1(head[1]) + ') rotate(' + f1(lerp(0, 8, ms)) + ')');
     cat.eye.setAttribute('ry', cat.blinkT > 0 ? .6 : 5);
     cat.ear.setAttribute('transform', cat.earT > 0 ? 'rotate(16 12 -12)' : '');
+    cat.root.setAttribute('transform', 'scale(' + cat.f.toFixed(3) + ',1) rotate(' + f1(cat.tilt * m * 57.3) + ')');
     var k = catK();
-    cat.root.setAttribute('transform', 'translate(' + f1(cat.x) + ',' + f1(cat.y) + ') scale(' + (cat.f * k).toFixed(3) + ',' + k.toFixed(3) +
-      ') rotate(' + f1(cat.tilt * m * 57.3) + ')');
+    if (k !== catSvgK) { catSvg.setAttribute('width', Math.round(240 * k)); catSvg.setAttribute('height', Math.round(166 * k)); catSvgK = k; }
+    catSvg.style.transform = 'translate(' + f1(cat.x - 120 * k) + 'px,' + f1(cat.y - 150 * k) + 'px)';
   }
+  var catSvg = document.getElementById('cat'), catSvgK = 0;
 
   // Při běhu se kreslí každý snímek, v klidu (dýchání, mrkání, ocas) stačí ~20 fps.
   var catDirty = true, catLast = 0, catDrawn = 0;
